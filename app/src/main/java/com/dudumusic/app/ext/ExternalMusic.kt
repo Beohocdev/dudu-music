@@ -77,6 +77,13 @@ object ExternalMusic {
         return runCatching { ctx.startActivity(intent) }.isSuccess
     }
 
+    fun openZingLogin(ctx: Context, app: App): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("zingmp3://login"))
+            .setPackage(app.pkg)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { ctx.startActivity(intent) }.isSuccess || open(ctx, app)
+    }
+
     fun open(ctx: Context, app: App): Boolean {
         val intent = ctx.packageManager.getLaunchIntentForPackage(app.pkg) ?: return false
         return runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess

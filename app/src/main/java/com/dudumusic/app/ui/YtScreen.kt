@@ -98,22 +98,26 @@ private fun AccountCard(act: MainActivity, apps: List<ExternalMusic.App>, app: E
                     color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 val instructions = when {
                     app == null -> "Cài YouTube Music hoặc Zing MP3 trước khi đăng nhập."
-                    google -> "Thêm tài khoản Google trên màn xe. Sau đó mở ${app.label}, bấm ảnh hồ sơ và chọn tài khoản dùng để nghe."
-                    else -> "Trong ${app.label}, vào Cá nhân → Đăng nhập, rồi chọn Zalo hoặc số điện thoại."
+                    google -> "Đã có tài khoản Google? Mở ${app.label}, bấm ảnh hồ sơ và chọn tài khoản. Chỉ thêm Google khi tài khoản chưa có trên màn xe."
+                    else -> "Trong Zing MP3, chọn Tiếp tục bằng tài khoản Zalo → Đăng nhập qua mã QR. Dùng Zalo trên điện thoại để quét."
                 }
                 Text(instructions, color = Dim, fontSize = 16.sp)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (google) {
-                Btn("Thêm tài khoản Google") {
-                    launchError = if (ExternalMusic.addGoogleAccount(act)) "" else
-                        "Màn xe không mở được mục thêm tài khoản. Hãy mở ${app?.label ?: "YouTube Music"} và bấm ảnh hồ sơ."
-                }
-            }
             if (app != null) {
-                Btn("Mở ${app.label}", primary = !google) {
-                    launchError = if (ExternalMusic.open(act, app)) "" else "Không mở được ${app.label}."
+                if (google) {
+                    Btn("Mở ${app.label}") {
+                        launchError = if (ExternalMusic.open(act, app)) "" else "Không mở được ${app.label}."
+                    }
+                    Btn("Thêm tài khoản Google", primary = false) {
+                        launchError = if (ExternalMusic.addGoogleAccount(act)) "" else
+                            "Màn xe không mở được mục thêm tài khoản. Hãy mở ${app.label} và bấm ảnh hồ sơ."
+                    }
+                } else {
+                    Btn("Đăng nhập bằng Zalo") {
+                        launchError = if (ExternalMusic.openZingLogin(act, app)) "" else "Không mở được ${app.label}."
+                    }
                 }
             }
             if (!hasYtm) {
