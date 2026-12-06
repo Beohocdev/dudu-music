@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
+import android.provider.Settings
 import com.dudumusic.app.Prefs
 import com.dudumusic.app.probe.EventLog
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,10 +70,16 @@ object ExternalMusic {
         return runCatching { ctx.startActivity(i) }.isSuccess
     }
 
-    fun open(ctx: Context, app: App) {
-        ctx.packageManager.getLaunchIntentForPackage(app.pkg)?.let {
-            runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
+    fun addGoogleAccount(ctx: Context): Boolean {
+        val intent = Intent(Settings.ACTION_ADD_ACCOUNT)
+            .putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { ctx.startActivity(intent) }.isSuccess
+    }
+
+    fun open(ctx: Context, app: App): Boolean {
+        val intent = ctx.packageManager.getLaunchIntentForPackage(app.pkg) ?: return false
+        return runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
     /** Opens the store page so the owner can install YouTube Music / Zing on the head unit. */

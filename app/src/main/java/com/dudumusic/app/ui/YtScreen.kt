@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,30 +82,48 @@ fun YtTab(act: MainActivity) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountCard(act: MainActivity, apps: List<ExternalMusic.App>, app: ExternalMusic.App?) {
     val hasYtm = apps.any { it.pkg == ExternalMusic.YT_MUSIC }
+    val google = app?.pkg == ExternalMusic.YT_MUSIC || app?.pkg == ExternalMusic.YOUTUBE
+    var launchError by remember(app?.pkg) { mutableStateOf("") }
     Card(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(58.dp).clip(CircleShape).background(RailSelection), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.AccountCircle, null, tint = Accent, modifier = Modifier.size(34.dp))
             }
-            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text("Tài khoản YouTube Music / Zing", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (app == null) "Màn chưa có YouTube Music hay Zing MP3. Cài 1 cái, đăng nhập trong app đó là xong."
-                    else "Tài khoản & Premium nằm trong app ${app.label}. Bấm nút bên phải, chọn tài khoản 1 lần là xong.",
-                    color = Dim, fontSize = 15.sp, maxLines = 2
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            if (app != null) Btn("Đăng nhập ${app.label}") { ExternalMusic.open(act, app) }
-            if (!hasYtm) { Spacer(Modifier.width(10.dp)); Btn("Cài YouTube Music", primary = app == null) { ExternalMusic.openStore(act, ExternalMusic.YT_MUSIC) } }
-            if (apps.none { it.label == "Zing MP3" } && app == null) {
-                Spacer(Modifier.width(10.dp)); Btn("Cài Zing MP3", primary = false) { ExternalMusic.openStore(act, ExternalMusic.ZING) }
+                Text(app?.let { "Tài khoản ${it.label}" } ?: "Tài khoản YouTube Music / Zing",
+                    color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                val instructions = when {
+                    app == null -> "Cài YouTube Music hoặc Zing MP3 trước khi đăng nhập."
+                    google -> "Thêm tài khoản Google trên màn xe. Sau đó mở ${app.label}, bấm ảnh hồ sơ và chọn tài khoản dùng để nghe."
+                    else -> "Trong ${app.label}, vào Cá nhân → Đăng nhập, rồi chọn Zalo hoặc số điện thoại."
+                }
+                Text(instructions, color = Dim, fontSize = 16.sp)
             }
         }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (google) {
+                Btn("Thêm tài khoản Google") {
+                    launchError = if (ExternalMusic.addGoogleAccount(act)) "" else
+                        "Màn xe không mở được mục thêm tài khoản. Hãy mở ${app?.label ?: "YouTube Music"} và bấm ảnh hồ sơ."
+                }
+            }
+            if (app != null) {
+                Btn("Mở ${app.label}", primary = !google) {
+                    launchError = if (ExternalMusic.open(act, app)) "" else "Không mở được ${app.label}."
+                }
+            }
+            if (!hasYtm) {
+                Btn("Cài YouTube Music", primary = app == null) { ExternalMusic.openStore(act, ExternalMusic.YT_MUSIC) }
+            }
+            if (app == null) {
+                Btn("Cài Zing MP3", primary = false) { ExternalMusic.openStore(act, ExternalMusic.ZING) }
+            }
+        }
+        if (launchError.isNotEmpty()) Text(launchError, color = Red, fontSize = 16.sp)
     }
 }
 
