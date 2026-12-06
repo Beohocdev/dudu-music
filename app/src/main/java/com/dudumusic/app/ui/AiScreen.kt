@@ -1,11 +1,9 @@
 package com.dudumusic.app.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +27,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,36 +75,40 @@ private fun VoicePanel(act: MainActivity, modifier: Modifier) {
     var text by remember { mutableStateOf("") }
     val listening = st == AiDj.State.Listening
     val busy = st is AiDj.State.Thinking
-    val pulse by rememberInfiniteTransition(label = "p").animateFloat(
-        1f, 1.08f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "s"
-    )
     Card(modifier) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(170.dp).scale(if (listening) pulse + level * 0.25f else 1f).clip(CircleShape)
-                    .then(if (listening) Modifier.background(Red) else if (busy) Modifier.background(Panel2) else Modifier.background(AccentBrush))
-                    .clickable(enabled = !busy) { act.startVoice() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(if (listening) Icons.Filled.Stop else Icons.Filled.Mic, null,
-                    tint = if (busy) Dim else Color.White, modifier = Modifier.size(84.dp))
+        SectionTitle("Nói với AI")
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(124.dp).clip(CircleShape)
+                        .background(if (listening || busy) Panel2 else RailSelection)
+                        .border(1.dp, (if (listening) Red else AccentA).copy(alpha = 0.70f), CircleShape)
+                        .clickable(enabled = !busy) { act.startVoice() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(if (listening) Icons.Filled.Stop else Icons.Filled.Mic,
+                        if (listening) "Dừng nghe" else "Bắt đầu nói",
+                        tint = if (listening) Red else if (busy) Dim else Accent, modifier = Modifier.size(52.dp))
+                }
+            }
+            if (listening) LinearProgressIndicator(progress = { level.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(), color = Red, trackColor = Panel2)
+            val (line, color) = when (val s = st) {
+                AiDj.State.Idle -> "Bấm mic và nói tên bài, nghệ sĩ hoặc thể loại." to Dim
+                AiDj.State.Listening -> "Đang nghe… nói xong tự dừng" to Red
+                is AiDj.State.Thinking -> s.step to Accent
+                is AiDj.State.Done -> (if (s.where == "Telegram") "▶ ${s.name} · ${s.count} bài" else "▶ ${s.name} · trên ${s.where}") to Accent
+                is AiDj.State.Error -> s.msg to Red
+            }
+            Text(line, color = color, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            val heard = when (val s = st) { is AiDj.State.Done -> s.heard; is AiDj.State.Error -> s.heard; else -> "" }
+            if (heard.isNotBlank()) Text("Nghe được: \"$heard\"", color = Color.White, fontSize = 18.sp)
+            (st as? AiDj.State.Done)?.let { d ->
+                if (d.reply.isNotBlank()) Text(d.reply, color = Color.White, fontSize = 18.sp)
+                if (d.missing.isNotEmpty()) Text("Kho chưa có: " + d.missing.joinToString("; "), color = Dim, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
-        val (line, color) = when (val s = st) {
-            AiDj.State.Idle -> "Bấm mic rồi nói, ví dụ: \"nhạc Hoa 8x\", \"bolero buồn\", \"nhạc sôi động chống buồn ngủ\"" to Dim
-            AiDj.State.Listening -> "Đang nghe… nói xong tự dừng" to Red
-            is AiDj.State.Thinking -> s.step to Accent
-            is AiDj.State.Done -> (if (s.where == "Telegram") "▶ ${s.name} · ${s.count} bài" else "▶ ${s.name} · trên ${s.where}") to Accent
-            is AiDj.State.Error -> s.msg to Red
-        }
-        Text(line, color = color, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        val heard = when (val s = st) { is AiDj.State.Done -> s.heard; is AiDj.State.Error -> s.heard; else -> "" }
-        if (heard.isNotBlank()) Text("Nghe được: \"$heard\"", color = Color.White, fontSize = 18.sp)
-        (st as? AiDj.State.Done)?.let { d ->
-            if (d.reply.isNotBlank()) Text(d.reply, color = Color.White, fontSize = 18.sp)
-            if (d.missing.isNotEmpty()) Text("Kho chưa có: " + d.missing.joinToString("; "), color = Dim, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Field(text, { text = it }, "…hoặc gõ yêu cầu", Modifier.weight(1f))
             Btn("Gửi") { AiDj.ask(act, text) }
@@ -124,7 +126,7 @@ private fun IdeasPanel(act: MainActivity, openKey: () -> Unit) {
     val lists = remember(st, tick) { db.playlists() }
     Card(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("AI gợi ý từ kho của mày", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Gợi ý từ thư viện", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Btn(if (suggesting) "Đang nghĩ…" else "Gợi ý mới", primary = false) { AiDj.suggest(act) }
             Btn("Cài AI", primary = false) { openKey() }
         }
