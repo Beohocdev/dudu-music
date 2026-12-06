@@ -37,8 +37,8 @@ android {
         applicationId = "com.dudumusic.app"
         minSdk = 29          // head unit is Android 10 (API 29)
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.1.0"
+        versionCode = 12
+        versionName = "1.2.0"
         buildConfigField("int", "TG_API_ID", (tgProps.getProperty("api_id") ?: "0").trim())
         buildConfigField("String", "TG_API_HASH", "\"" + (tgProps.getProperty("api_hash") ?: "").trim() + "\"")
         buildConfigField("String", "GEMINI_KEY", "\"" + (gemProps.getProperty("api_key") ?: "").trim() + "\"")
