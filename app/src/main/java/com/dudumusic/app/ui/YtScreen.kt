@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,8 +44,6 @@ private val presets = listOf(
     "Nhạc Hoa bất hủ", "Teresa Teng greatest hits", "Bolero trữ tình hay nhất", "Nhạc Trịnh Công Sơn",
     "Nhạc trẻ 9x 2000s", "US-UK hits 2000s", "Nhạc sôi động lái xe", "Nhạc không lời thư giãn",
 )
-
-private val YtBrush = Brush.linearGradient(listOf(Color(0xFFFF2D55), Color(0xFFB0124A)))
 
 /**
  * YouTube Music / Zing / YouTube: the official app plays, with the owner's account (Premium) signed in THERE.
@@ -76,7 +73,7 @@ fun YtTab(act: MainActivity) {
                 Btn(a.label, primary = a.pkg == app.pkg) { chosen = a; Prefs.setExtApp(act, a.pkg) }
             }
         }
-        LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        LazyVerticalGrid(GridCells.Adaptive(192.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
             items(presets) { p -> Tile(p, app.label, icon = Icons.Filled.SmartDisplay) { ExternalMusic.play(act, app, p) } }
         }
@@ -88,8 +85,8 @@ private fun AccountCard(act: MainActivity, apps: List<ExternalMusic.App>, app: E
     val hasYtm = apps.any { it.pkg == ExternalMusic.YT_MUSIC }
     Card(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(58.dp).clip(CircleShape).background(YtBrush), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.AccountCircle, null, tint = Color.White, modifier = Modifier.size(34.dp))
+            Box(Modifier.size(58.dp).clip(CircleShape).background(RailSelection), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.AccountCircle, null, tint = Accent, modifier = Modifier.size(34.dp))
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {

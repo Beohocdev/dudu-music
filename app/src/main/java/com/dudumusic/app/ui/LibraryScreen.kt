@@ -1,9 +1,13 @@
 package com.dudumusic.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,15 +15,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -42,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,16 +59,8 @@ import com.dudumusic.app.library.LibraryDb
 import com.dudumusic.app.tg.TgLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 private fun dur(s: Int) = if (s <= 0) "" else "%d:%02d".format(s / 60, s % 60)
-
-private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-    in 4..10 -> "Chào buổi sáng"
-    in 11..13 -> "Chào buổi trưa"
-    in 14..17 -> "Chào buổi chiều"
-    else -> "Chào buổi tối"
-}
 
 @Composable
 fun LibraryTab(act: MainActivity) {
@@ -76,32 +75,27 @@ fun LibraryTab(act: MainActivity) {
     LaunchedEffect(q, progress) { results = withContext(Dispatchers.IO) { db.search(q) } }
 
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.padding(end = 18.dp)) {
-                Text(greeting(), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Text(if (total > 0) "$total bài · ${sources.size} nguồn" else "Kho nhạc trống", color = Dim, fontSize = 16.sp)
-            }
-            Field(q, { q = it }, "Tìm bài, ca sĩ (không dấu cũng được)", Modifier.weight(1f), leading = Icons.Filled.Search)
-            if (q.isNotEmpty()) {
-                Spacer(Modifier.width(10.dp))
-                RoundIcon(Icons.Filled.Close, 56.dp) { q = "" }
-            }
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.size(64.dp).clip(CircleShape).background(AccentBrush)
-                .clickable { act.tab.value = Tab.AI; act.startVoice() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Mic, "Nói", tint = Color.White, modifier = Modifier.size(32.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val wide = maxWidth >= 660.dp
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Thư viện", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        if (total > 0) Text("$total bài · ${sources.size} nguồn", color = Dim, fontSize = 17.sp)
+                    }
+                    if (wide && sources.isNotEmpty()) SearchLibrary(q, { q = it }, Modifier.weight(1.2f))
+                    RoundIcon(Icons.Filled.Mic, 76.dp, "Nói với AI", filled = true) {
+                        act.tab.value = Tab.AI
+                        act.startVoice()
+                    }
+                }
+                if (!wide && sources.isNotEmpty()) SearchLibrary(q, { q = it }, Modifier.fillMaxWidth())
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         if (sources.isEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                SectionTitle("Chưa có bài nào")
-                Text("Vào Telegram để đăng nhập và chọn channel nhạc, hoặc dùng YouTube / Zing.", color = Dim, fontSize = 18.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Btn("Mở Telegram") { act.tab.value = Tab.TG }
-                    Btn("YouTube / Zing", primary = false) { act.tab.value = Tab.YT }
-                }
-            }
+            EmptyLibrary(act, Modifier.weight(1f))
             return@Column
         }
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -109,7 +103,7 @@ fun LibraryTab(act: MainActivity) {
                 Column(Modifier.weight(1.05f).fillMaxHeight()) {
                     Text("Playlist", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
-                    LazyVerticalGrid(GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    LazyVerticalGrid(GridCells.Adaptive(212.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
                         item { Tile("Trộn tất cả", "$total bài", icon = Icons.Filled.Shuffle) { play(act, db.search("", 2000), 0, true) } }
                         items(aiLists) { p ->
@@ -131,14 +125,57 @@ fun LibraryTab(act: MainActivity) {
 }
 
 @Composable
+private fun SearchLibrary(q: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(q, onChange, "Tìm bài, ca sĩ", Modifier.weight(1f), leading = Icons.Filled.Search)
+        if (q.isNotEmpty()) RoundIcon(Icons.Filled.Close, 56.dp, "Xoá tìm kiếm") { onChange("") }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EmptyLibrary(act: MainActivity, modifier: Modifier) {
+    val shape = RoundedCornerShape(24.dp)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 600.dp
+        val bannerHeight = minOf(maxHeight, 360.dp)
+        Box(Modifier.fillMaxWidth().height(bannerHeight).clip(shape).background(Panel).border(1.dp, Line, shape)) {
+            if (wide) {
+                RecordArtwork("DUDU", Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.62f).fillMaxHeight())
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                    0f to Panel, 0.40f to Panel, 0.68f to Panel.copy(alpha = 0.35f), 1f to Color.Transparent,
+                )))
+            }
+            val contentWidth = if (wide) 0.64f else 1f
+            Column(
+                Modifier.align(Alignment.CenterStart).fillMaxWidth(contentWidth)
+                    .verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Chưa có bài nào", color = Color.White, fontSize = if (wide) 36.sp else 27.sp,
+                    fontWeight = FontWeight.Bold)
+                Text("Thêm kênh nhạc từ Telegram hoặc phát qua YouTube Music và Zing MP3.",
+                    color = Dim, fontSize = 18.sp, lineHeight = 24.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Mở Telegram", icon = Icons.Filled.Cloud) { act.tab.value = Tab.TG }
+                    Btn("YouTube / Zing", primary = false) { act.tab.value = Tab.YT }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SongList(act: MainActivity, list: List<LibraryDb.Track>) {
     val now = LocalNow.current
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(list) { i, t ->
             val current = t.mediaId == now.mediaId
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(if (current) Panel2 else Color.Transparent)
-                .clickable { play(act, list, i, false) }.padding(horizontal = 10.dp, vertical = 8.dp),
+            val shape = RoundedCornerShape(14.dp)
+            Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(shape)
+                .background(if (current) RailSelection else Panel)
+                .border(1.dp, if (current) AccentA.copy(alpha = 0.50f) else Line, shape)
+                .clickable { play(act, list, i, false) }.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Art(t.title, 54.dp, corner = 12.dp, icon = if (current) Icons.Filled.GraphicEq else Icons.Filled.MusicNote)
                 Spacer(Modifier.width(14.dp))

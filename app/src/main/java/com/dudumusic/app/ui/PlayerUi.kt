@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -14,10 +16,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -46,10 +53,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -114,109 +125,155 @@ internal fun fmt(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-/** Bottom bar like Zing / Spotify: tap opens the big player. */
 @Composable
 fun MiniPlayer(act: MainActivity) {
     val c = act.controller.value ?: return
     val now = LocalNow.current
     if (now.count == 0) return
-    val shape = RoundedCornerShape(24.dp)
-    Box(
-        Modifier.fillMaxWidth().height(88.dp).shadow(18.dp, shape).clip(shape).background(Panel)
-            .border(1.dp, Line, shape).clickable { act.tab.value = Tab.PLAY }
-    ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Art(now.artKey, 62.dp, corner = 14.dp)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(now.title.ifBlank { "—" }, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (now.subtitle.isNotBlank()) Text(now.subtitle, color = Dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val shape = RoundedCornerShape(18.dp)
+    Box(Modifier.fillMaxWidth().height(88.dp).clip(shape).background(Panel).border(1.dp, Line, shape)) {
+        Row(Modifier.fillMaxSize().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).fillMaxHeight()
+                    .clickable(role = Role.Button, onClickLabel = "Mở trình phát") { act.tab.value = Tab.PLAY }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Art(now.artKey, 56.dp, corner = 11.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(now.title.ifBlank { "Đang phát" }, color = Color.White, fontSize = 21.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (now.subtitle.isNotBlank()) {
+                        Text(now.subtitle, color = Dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Icon(Icons.Filled.KeyboardArrowUp, null, tint = Accent, modifier = Modifier.size(26.dp))
             }
-            Spacer(Modifier.width(12.dp))
-            RoundIcon(Icons.Filled.SkipPrevious, 60.dp) { c.seekToPreviousMediaItem() }
-            Spacer(Modifier.width(6.dp))
-            RoundIcon(if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, 64.dp, filled = true) {
-                if (c.isPlaying) c.pause() else c.play()
+            Spacer(Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundIcon(Icons.Filled.SkipPrevious, 76.dp, "Bài trước") { c.seekToPreviousMediaItem() }
+                PlayPause(c, now, 76.dp)
+                RoundIcon(Icons.Filled.SkipNext, 76.dp, "Bài tiếp theo") { c.seekToNextMediaItem() }
             }
-            Spacer(Modifier.width(6.dp))
-            RoundIcon(Icons.Filled.SkipNext, 60.dp) { c.seekToNextMediaItem() }
         }
-        val frac = if (now.dur > 0) (now.pos.toFloat() / now.dur).coerceIn(0f, 1f) else 0f
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x22FFFFFF)))
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(frac).height(3.dp).background(AccentBrush))
+        val progress = if (now.dur > 0) (now.pos.toFloat() / now.dur).coerceIn(0f, 1f) else 0f
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Panel2))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp).background(AccentBrush))
     }
 }
 
-/** Full player: big cover on the left, controls on the right. */
+@Composable
+private fun PlayPause(c: MediaController, now: NowState, size: Dp) {
+    RoundIcon(
+        if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+        size,
+        if (now.playing) "Tạm dừng" else "Phát",
+        filled = true,
+    ) {
+        if (c.isPlaying) c.pause() else c.play()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NowPlayingScreen(act: MainActivity) {
     val c = act.controller.value
     val now = LocalNow.current
     if (c == null) {
-        Text("Đang kết nối trình phát…", color = Dim, fontSize = 22.sp); return
-    }
-    var dragging by remember { mutableStateOf(false) }
-    var dragVal by remember { mutableFloatStateOf(0f) }
-    Row(Modifier.fillMaxSize().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BoxWithConstraints(Modifier.fillMaxHeight().weight(0.85f), contentAlignment = Alignment.Center) {
-            val side = minOf(maxWidth, maxHeight)
-            Box(Modifier.size(side).shadow(40.dp, RoundedCornerShape(32.dp), spotColor = AccentA)) {
-                Art(now.artKey, side, corner = 32.dp)
-            }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Đang kết nối trình phát…", color = Dim, fontSize = 22.sp)
         }
-        Spacer(Modifier.width(40.dp))
-        Column(Modifier.weight(1.15f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("ĐANG PHÁT", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
-                    modifier = Modifier.weight(1f))
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(50)).background(Panel2)
-                    .clickable { act.tab.value = act.lastTab }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.KeyboardArrowDown, "Thu nhỏ", tint = Color.White, modifier = Modifier.size(34.dp))
-                }
+        return
+    }
+    var dragging by remember(now.mediaId) { mutableStateOf(false) }
+    var dragVal by remember(now.mediaId) { mutableFloatStateOf(0f) }
+    val shape = RoundedCornerShape(24.dp)
+    BoxWithConstraints(
+        Modifier.fillMaxSize().clip(shape).background(Panel).border(1.dp, Line, shape).padding(20.dp),
+    ) {
+        val panelWidth = maxWidth
+        val wide = panelWidth >= 680.dp
+        val controlsSize = if (panelWidth >= 900.dp) 82.dp else 76.dp
+        val scroll = rememberScrollState()
+        val panelHeight = maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).heightIn(min = panelHeight)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("ĐANG PHÁT", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.5.sp, modifier = Modifier.weight(1f))
+                RoundIcon(Icons.Filled.KeyboardArrowDown, 52.dp, "Thu nhỏ trình phát") { act.tab.value = act.lastTab }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(now.title.ifBlank { "Chưa có bài" }, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 42.sp)
-            if (now.subtitle.isNotBlank()) Text(now.subtitle, color = Dim, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(22.dp))
-            val frac = if (now.dur > 0) (now.pos.toFloat() / now.dur).coerceIn(0f, 1f) else 0f
-            Slider(
-                value = if (dragging) dragVal else frac,
-                onValueChange = { dragging = true; dragVal = it },
-                onValueChangeFinished = { if (now.dur > 0) c.seekTo((dragVal * now.dur).toLong()); dragging = false },
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = AccentA,
-                    inactiveTrackColor = Color(0x33FFFFFF)),
-            )
-            Row(Modifier.fillMaxWidth()) {
-                Text(fmt(if (dragging) (dragVal * now.dur).toLong() else now.pos), color = Dim, fontSize = 16.sp)
-                Spacer(Modifier.weight(1f))
-                Text(fmt(now.dur), color = Dim, fontSize = 16.sp)
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(Icons.Filled.Shuffle, 60.dp, active = now.shuffle) { c.shuffleModeEnabled = !c.shuffleModeEnabled }
-                RoundIcon(Icons.Filled.SkipPrevious, 80.dp) { c.seekToPreviousMediaItem() }
-                RoundIcon(if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, 104.dp, filled = true) {
-                    if (c.isPlaying) c.pause() else c.play()
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = (panelHeight - 62.dp).coerceAtLeast(0.dp)),
+                horizontalArrangement = Arrangement.spacedBy(if (wide) 28.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (wide) {
+                    val cover = minOf(panelWidth * 0.37f, (panelHeight - 62.dp).coerceAtLeast(96.dp), 410.dp)
+                    Art(now.artKey, cover, corner = 17.dp)
                 }
-                RoundIcon(Icons.Filled.SkipNext, 80.dp) { c.seekToNextMediaItem() }
-                RoundIcon(if (now.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, 60.dp,
-                    active = now.repeat != Player.REPEAT_MODE_OFF) {
-                    c.repeatMode = when (c.repeatMode) {
-                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                        Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
-                        else -> Player.REPEAT_MODE_ALL
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(now.title.ifBlank { "Chưa có bài" }, color = Color.White,
+                            fontSize = if (panelWidth >= 900.dp) 40.sp else 34.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 45.sp)
+                        if (now.subtitle.isNotBlank()) {
+                            Text(now.subtitle, color = Dim, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    val fraction = if (now.dur > 0) (now.pos.toFloat() / now.dur).coerceIn(0f, 1f) else 0f
+                    Column {
+                        Slider(
+                            value = if (dragging) dragVal else fraction,
+                            onValueChange = { dragging = true; dragVal = it },
+                            onValueChangeFinished = {
+                                if (now.dur > 0) c.seekTo((dragVal * now.dur).toLong())
+                                dragging = false
+                            },
+                            enabled = now.dur > 0,
+                            modifier = Modifier.semantics { contentDescription = "Vị trí phát" },
+                            colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = AccentA,
+                                inactiveTrackColor = Panel2),
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(fmt(if (dragging) (dragVal * now.dur).toLong() else now.pos),
+                                color = Dim, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
+                            Text(fmt(now.dur), color = Dim, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                    val repeatLabel = when (now.repeat) {
+                        Player.REPEAT_MODE_ALL -> "Lặp cả hàng đợi"
+                        Player.REPEAT_MODE_ONE -> "Lặp một bài"
+                        else -> "Tắt lặp"
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RoundIcon(Icons.Filled.Shuffle, 56.dp, if (now.shuffle) "Đang trộn bài" else "Trộn bài",
+                            active = now.shuffle) { c.shuffleModeEnabled = !c.shuffleModeEnabled }
+                        RoundIcon(Icons.Filled.SkipPrevious, controlsSize, "Bài trước") { c.seekToPreviousMediaItem() }
+                        PlayPause(c, now, controlsSize + 10.dp)
+                        RoundIcon(Icons.Filled.SkipNext, controlsSize, "Bài tiếp theo") { c.seekToNextMediaItem() }
+                        RoundIcon(if (now.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                            56.dp, repeatLabel, active = now.repeat != Player.REPEAT_MODE_OFF) {
+                            c.repeatMode = when (c.repeatMode) {
+                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
+                                else -> Player.REPEAT_MODE_ALL
+                            }
+                        }
+                    }
+                    val ext by com.dudumusic.app.ext.ExternalMusic.last.collectAsState()
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(if (ext.isNotEmpty()) "Gửi sang app khác: $ext" else "${now.count} bài trong hàng đợi",
+                            color = Dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f))
+                        Btn("Thêm file", primary = false, icon = Icons.Filled.Add) { act.pickAudioFile() }
                     }
                 }
-            }
-            Spacer(Modifier.height(18.dp))
-            val ext by com.dudumusic.app.ext.ExternalMusic.last.collectAsState()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (ext.isNotEmpty()) "Gửi sang app khác: $ext" else "${now.count} bài trong hàng đợi",
-                    color = Dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text("+ Thêm file trong máy", color = Accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { act.pickAudioFile() }.padding(10.dp))
             }
         }
     }

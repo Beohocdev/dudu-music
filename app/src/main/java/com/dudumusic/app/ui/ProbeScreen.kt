@@ -1,11 +1,13 @@
 package com.dudumusic.app.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
@@ -50,7 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,7 +63,6 @@ import com.dudumusic.app.AppScope
 import com.dudumusic.app.BuildConfig
 import com.dudumusic.app.MainActivity
 import com.dudumusic.app.Prefs
-import com.dudumusic.app.R
 import com.dudumusic.app.probe.DeviceInfo
 import com.dudumusic.app.probe.EventLog
 import com.dudumusic.app.probe.MicProbe
@@ -83,10 +86,11 @@ fun AppScreen(act: MainActivity) {
         LaunchedEffect(tab) { if (tab != Tab.PLAY) act.lastTab = tab }
         val now = rememberNow(act.controller.value)
         CompositionLocalProvider(LocalNow provides now) {
-            Box(Modifier.fillMaxSize().background(Bg).background(GlowBrush)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(SceneBrush)) {
+                val compactRail = maxWidth < 930.dp || maxHeight < 490.dp
                 Row(Modifier.fillMaxSize()) {
-                    NavRail(tab) { tab = it }
-                    Column(Modifier.weight(1f).fillMaxHeight().padding(top = 16.dp, end = 16.dp, bottom = 14.dp)) {
+                    NavRail(if (tab == Tab.PLAY) act.lastTab else tab, compactRail) { tab = it }
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 20.dp, vertical = 16.dp)) {
                         UpdateBanner(act)
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             when (tab) {
@@ -110,35 +114,50 @@ fun AppScreen(act: MainActivity) {
 }
 
 @Composable
-private fun NavRail(tab: Tab, onPick: (Tab) -> Unit) {
-    Column(Modifier.width(256.dp).fillMaxHeight().padding(start = 16.dp, end = 14.dp, top = 18.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 18.dp)) {
-            Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(AccentBrush), contentAlignment = Alignment.Center) {
-                Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(66.dp))
+private fun NavRail(tab: Tab, compact: Boolean, onPick: (Tab) -> Unit) {
+    Row(Modifier.fillMaxHeight().background(Bg)) {
+        Column(
+            Modifier.width(if (compact) 90.dp else 218.dp).fillMaxHeight()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 9.dp, vertical = 14.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp, start = if (compact) 0.dp else 7.dp),
+                horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically) {
+                val mark = RoundedCornerShape(12.dp)
+                Box(Modifier.size(44.dp).clip(mark).background(RailSelection)
+                    .border(1.dp, AccentA.copy(alpha = 0.50f), mark), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.GraphicEq, if (compact) "DUDU Music" else null,
+                        tint = Accent, modifier = Modifier.size(26.dp))
+                }
+                if (!compact) {
+                    Spacer(Modifier.width(10.dp))
+                    Text("DUDU Music", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("DUDU", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, lineHeight = 22.sp)
-                Text("MUSIC", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp, lineHeight = 14.sp)
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Tab.entries.filter { it.inNav }.forEach { item ->
+                    val selected = item == tab
+                    val shape = RoundedCornerShape(13.dp)
+                    Row(
+                        Modifier.fillMaxWidth().height(if (compact) 58.dp else 76.dp).clip(shape)
+                            .then(if (selected) Modifier.background(RailSelection).border(1.dp, Line, shape) else Modifier)
+                            .selectable(selected = selected, role = Role.Tab, onClick = { onPick(item) })
+                            .padding(horizontal = if (compact) 0.dp else 12.dp),
+                        horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(item.icon, if (compact) item.label else null, tint = if (selected) Accent else Dim,
+                            modifier = Modifier.size(25.dp))
+                        if (!compact) {
+                            Spacer(Modifier.width(11.dp))
+                            Text(item.label, color = if (selected) Accent else Color.White, fontSize = 18.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
         }
-        Tab.entries.filter { it.inNav }.forEach { t ->
-            val sel = t == tab
-            Row(
-                Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(18.dp))
-                    .then(if (sel) Modifier.background(NavBrush) else Modifier)
-                    .clickable { onPick(t) }.padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(t.icon, null, tint = if (sel) Color.White else Dim, modifier = Modifier.size(27.dp))
-                Spacer(Modifier.width(16.dp))
-                Text(t.label, color = if (sel) Color.White else Color(0xFFC9CBD6), fontSize = 19.sp, maxLines = 1,
-                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Text("Phiên bản ${BuildConfig.VERSION_NAME}", color = Color(0xFF5E6170), fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
     }
 }
 
@@ -176,9 +195,9 @@ private fun SettingsTabs(act: MainActivity) {
             SetTab.entries.forEach { t ->
                 val sel = t == sub
                 Box(Modifier.height(50.dp).clip(RoundedCornerShape(50))
-                    .then(if (sel) Modifier.background(NavBrush) else Modifier.background(Panel).border(1.dp, Line, RoundedCornerShape(50)))
+                    .then(if (sel) Modifier.background(RailSelection).border(1.dp, AccentA.copy(alpha = 0.45f), RoundedCornerShape(50)) else Modifier.background(Panel).border(1.dp, Line, RoundedCornerShape(50)))
                     .clickable { sub = t }.padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
-                    Text(t.label, color = if (sel) Color.White else Color(0xFFC9CBD6), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(t.label, color = if (sel) Accent else Dim, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
