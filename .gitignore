@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+# Keys never go in the repo (they live in ../dudu-music-keys)
+*.jks
+*.keystore
+keystore.properties
+apk/
+# TDLib build output (regenerate with tools/build_tdlib.sh)
+app/src/main/jniLibs/
+app/src/main/java/org/drinkless/
