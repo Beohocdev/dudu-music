@@ -57,6 +57,31 @@ object ExternalMusic {
         val ok = runCatching { ctx.startActivity(search) }.isSuccess || openSearch(ctx, app, query)
         last.value = if (ok) "▶ ${app.label} · $query" else ""
         EventLog.add("NGUON NGOAI", "${app.label} <- '$query': ${if (ok) "da gui" else "THAT BAI"}")
+        // YT Music / YouTube start playing by themselves (~6 s). Zing only opens its search results, so wait
+        // longer: once the owner taps a song there and it plays, DUDU comes back.
+        if (ok) ExtNow.armReturn(ctx, if (app.pkg.contains("zing", true)) 45_000 else 6_000)
+        return ok
+    }
+
+    /**
+     * Opens one video found by the YouTube Data API search in YouTube Music (or the YouTube app if YT Music is
+     * missing). The official app plays it under the owner's login; DUDU comes back to the front once it plays.
+     */
+    fun playVideo(ctx: Context, id: String, title: String): Boolean {
+        pauseOurs?.invoke()
+        val pm = ctx.packageManager
+        fun has(p: String) = runCatching { pm.getPackageInfo(p, 0); true }.getOrDefault(false)
+        val (pkg, url, label) = when {
+            has(YT_MUSIC) -> Triple(YT_MUSIC, "https://music.youtube.com/watch?v=$id", "YouTube Music")
+            has(YOUTUBE) -> Triple(YOUTUBE, "https://www.youtube.com/watch?v=$id", "YouTube")
+            else -> return false
+        }
+        val ok = runCatching {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        last.value = if (ok) "▶ $label · $title" else ""
+        EventLog.add("NGUON NGOAI", "$label <- video $id: ${if (ok) "da gui" else "THAT BAI"}")
+        if (ok) ExtNow.armReturn(ctx)
         return ok
     }
 

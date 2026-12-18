@@ -15,5 +15,6 @@ class DuduApp : Application() {
         SystemEvents.register(this)
         Prefs.adoptBuiltInKeys(this)
         com.dudumusic.app.tg.Tg.init(this)
+        com.dudumusic.app.ext.ExtNow.start(this)
     }
 }

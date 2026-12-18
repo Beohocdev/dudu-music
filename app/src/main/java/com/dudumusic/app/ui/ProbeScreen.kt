@@ -69,6 +69,8 @@ import com.dudumusic.app.probe.MicProbe
 import com.dudumusic.app.probe.MusicApps
 import com.dudumusic.app.update.Updater
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.dudumusic.app.ext.ExtNow
 
 enum class Tab(val label: String, val icon: ImageVector, val inNav: Boolean = true) {
     LIB("Thư viện", Icons.Filled.LibraryMusic),
@@ -185,7 +187,7 @@ private fun UpdateBanner(act: MainActivity) {
 
 // ============================ Settings ============================
 
-private enum class SetTab(val label: String) { GENERAL("Chung & cập nhật"), KEYS("Nút & nhật ký"), MIC("Thử mic"), APPS("App nhạc khác") }
+private enum class SetTab(val label: String) { GENERAL("Chung & cập nhật"), EXT("YouTube / Zing"), KEYS("Nút & nhật ký"), MIC("Thử mic"), APPS("App nhạc khác") }
 
 @Composable
 private fun SettingsTabs(act: MainActivity) {
@@ -207,6 +209,7 @@ private fun SettingsTabs(act: MainActivity) {
                 SetTab.MIC -> MicTab(act)
                 SetTab.APPS -> AppsTab(act)
                 SetTab.GENERAL -> GeneralTab(act)
+                SetTab.EXT -> ExtSettingsTab(act)
             }
         }
     }
@@ -389,5 +392,57 @@ private fun ToggleRow(text: String, value: Boolean, onChange: (Boolean) -> Unit)
         Text(text, color = Color.White, fontSize = 18.sp, modifier = Modifier.weight(1f))
         Switch(checked = value, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(checkedTrackColor = AccentA, checkedThumbColor = Color.White))
+    }
+}
+
+/** YouTube Music / YouTube / Zing: show & control them inside DUDU, come back after a hand-off, optional search key. */
+@Composable
+private fun ExtSettingsTab(act: MainActivity) {
+    var access by remember { mutableStateOf(ExtNow.hasAccess(act)) }
+    var overlay by remember { mutableStateOf(ExtNow.canReturn(act)) }
+    LifecycleResumeEffect(Unit) {
+        access = ExtNow.hasAccess(act); overlay = ExtNow.canReturn(act)
+        if (access) ExtNow.start(act)
+        onPauseOrDispose { }
+    }
+    var autoBack by remember { mutableStateOf(Prefs.autoReturn(act)) }
+    var key by remember { mutableStateOf(Prefs.ytKey(act)) }
+    var saved by remember { mutableStateOf("") }
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Card(Modifier.fillMaxWidth()) {
+                SectionTitle("Bước 1 · Hiện bài & điều khiển trong DUDU")
+                Text("Bật DUDU Music trong \"Truy cập thông báo\". DUDU chỉ đọc bài đang phát của YouTube Music / YouTube / Zing " +
+                    "(tên, ca sĩ, ảnh, thời gian) và bấm nút của app đó. Không đọc nội dung thông báo, không đụng tài khoản.",
+                    color = Dim, fontSize = 15.sp)
+                Text(if (access) "✓ Đã bật" else "Chưa bật", color = if (access) Accent else Red, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                SecondButton(if (access) "Mở lại cài đặt quyền" else "Bật quyền \"Truy cập thông báo\"", Modifier.fillMaxWidth()) {
+                    ExtNow.openAccessSettings(act)
+                }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                ToggleRow("Gửi bài xong tự quay về DUDU (khi app kia bắt đầu phát)", autoBack) {
+                    autoBack = it; Prefs.setAutoReturn(act, it)
+                }
+                Text(if (overlay) "✓ Đã có quyền \"Hiển thị trên app khác\"" else "Cần quyền \"Hiển thị trên app khác\", không thì Android chặn quay về",
+                    color = if (overlay) Accent else Red, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (!overlay) SecondButton("Cấp quyền \"Hiển thị trên app khác\"", Modifier.fillMaxWidth()) { act.openOverlaySettings() }
+                Text("Cần cả bước 1. YT Music chờ tối đa 6 giây; Zing chỉ mở trang tìm nên chờ 45 giây để mày chọn bài. " +
+                    "YouTube (không phải YT Music) chỉ phát nền được khi có Premium.", color = Dim, fontSize = 14.sp)
+            }
+        }
+        Card(Modifier.weight(1f).fillMaxHeight()) {
+            SectionTitle("Bước 2 (tuỳ chọn) · Tìm YouTube ngay trong DUDU")
+            Text("Dùng YouTube Data API v3 chính thức với key của mày: Google Cloud → bật \"YouTube Data API v3\" → Credentials → " +
+                "tạo API key. Mỗi lần tìm tốn 100/10.000 lượt miễn phí mỗi ngày (~100 lần tìm/ngày); kết quả lưu 7 ngày, " +
+                "tìm lại không tốn. Bấm kết quả là phát trong YouTube Music. Zing không có API công khai: chỉ gửi tìm & điều khiển.",
+                color = Dim, fontSize = 15.sp)
+            Field(key, { key = it; saved = "" }, "YouTube API key", Modifier.fillMaxWidth(), password = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("Lưu key") { Prefs.setYtKey(act, key); saved = if (key.isBlank()) "Đã xoá key: tắt tìm trong DUDU." else "Đã lưu." }
+                if (key.isNotBlank()) SecondButton("Xoá") { key = ""; Prefs.setYtKey(act, ""); saved = "Đã xoá key." }
+            }
+            if (saved.isNotEmpty()) Text(saved, color = Accent, fontSize = 16.sp)
+        }
     }
 }

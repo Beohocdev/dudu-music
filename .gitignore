@@ -13,3 +13,5 @@ apk/
 # TDLib build output (regenerate with tools/build_tdlib.sh)
 app/src/main/jniLibs/
 app/src/main/java/org/drinkless/
+# Kotlin 2.x build session data
+.kotlin/

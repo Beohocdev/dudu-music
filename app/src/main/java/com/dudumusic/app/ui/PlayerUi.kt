@@ -1,5 +1,7 @@
 package com.dudumusic.app.ui
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -54,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.dudumusic.app.MainActivity
+import com.dudumusic.app.ext.ExtNow
 import kotlinx.coroutines.delay
 
 /** What is playing right now, shared by the mini bar, the big player and the song lists. */
@@ -99,6 +105,7 @@ fun rememberNow(c: MediaController?): NowState {
             s.album = m.albumTitle?.toString().orEmpty()
             s.mediaId = p.currentMediaItem?.mediaId.orEmpty()
             s.playing = p.isPlaying
+            if (p.isPlaying) ExtNow.preferExt.value = false
             s.count = p.mediaItemCount
             s.shuffle = p.shuffleModeEnabled
             s.repeat = p.repeatMode
@@ -125,11 +132,58 @@ internal fun fmt(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
+/**
+ * What the bar and the big player show: our own player, or the song YouTube Music / YouTube / Zing is playing
+ * (read from its media session; the buttons press that app's own controls). Null = nothing to show.
+ */
+class Shown(
+    val key: String, val title: String, val subtitle: String, val artKey: String, val art: Bitmap?,
+    val playing: Boolean, val pos: Long, val dur: Long, val canSeek: Boolean,
+    /** "YouTube Music" etc. when the song plays in an outside app; null for our own player. */
+    val extLabel: String?,
+    val toggle: () -> Unit, val prev: () -> Unit, val next: () -> Unit, val seek: (Long) -> Unit,
+)
+
+@Composable
+fun rememberShown(act: MainActivity): Shown? {
+    val now = LocalNow.current
+    val ext by ExtNow.track.collectAsState()
+    val preferExt by ExtNow.preferExt.collectAsState()
+    val c = act.controller.value
+    val e = ext
+    if (e != null && (e.playing || (!now.playing && (preferExt || c == null || now.count == 0)))) {
+        var pos by remember { mutableLongStateOf(e.posNow()) }
+        LaunchedEffect(e) {
+            while (true) { pos = e.posNow(); delay(500) }
+        }
+        return Shown(
+            key = e.pkg + "|" + e.title,
+            title = e.title, subtitle = listOf(e.artist, e.album).filter { it.isNotBlank() }.distinct().joinToString(" · "),
+            artKey = e.title.ifBlank { e.pkg }, art = e.art, playing = e.playing, pos = pos, dur = e.dur,
+            canSeek = e.canSeek && e.dur > 0, extLabel = e.label,
+            toggle = { ExtNow.toggle() }, prev = { ExtNow.prev() }, next = { ExtNow.next() }, seek = { ExtNow.seek(it) },
+        )
+    }
+    if (c == null || now.count == 0) return null
+    return Shown(
+        key = now.mediaId, title = now.title, subtitle = now.subtitle, artKey = now.artKey, art = null,
+        playing = now.playing, pos = now.pos, dur = now.dur, canSeek = now.dur > 0, extLabel = null,
+        toggle = { if (c.isPlaying) c.pause() else c.play() },
+        prev = { c.seekToPreviousMediaItem() }, next = { c.seekToNextMediaItem() }, seek = { c.seekTo(it) },
+    )
+}
+
+/** The outside app's real cover when it sends one, else our generated record art. */
+@Composable
+internal fun Cover(key: String, art: Bitmap?, size: Dp, corner: Dp) {
+    if (art == null) { Art(key, size, corner = corner); return }
+    val img = remember(art) { art.asImageBitmap() }
+    Image(img, null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(RoundedCornerShape(corner)))
+}
+
 @Composable
 fun MiniPlayer(act: MainActivity) {
-    val c = act.controller.value ?: return
-    val now = LocalNow.current
-    if (now.count == 0) return
+    val sh = rememberShown(act) ?: return
     val shape = RoundedCornerShape(18.dp)
     Box(Modifier.fillMaxWidth().height(88.dp).clip(shape).background(Panel).border(1.dp, Line, shape)) {
         Row(Modifier.fillMaxSize().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -140,39 +194,38 @@ fun MiniPlayer(act: MainActivity) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Art(now.artKey, 56.dp, corner = 11.dp)
+                Cover(sh.artKey, sh.art, 56.dp, corner = 11.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(now.title.ifBlank { "Đang phát" }, color = Color.White, fontSize = 21.sp,
+                    Text(sh.title.ifBlank { "Đang phát" }, color = Color.White, fontSize = 21.sp,
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (now.subtitle.isNotBlank()) {
-                        Text(now.subtitle, color = Dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val sub = listOfNotNull(sh.extLabel, sh.subtitle.ifBlank { null }).joinToString(" · ")
+                    if (sub.isNotBlank()) {
+                        Text(sub, color = Dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Icon(Icons.Filled.KeyboardArrowUp, null, tint = Accent, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(Icons.Filled.SkipPrevious, 76.dp, "Bài trước") { c.seekToPreviousMediaItem() }
-                PlayPause(c, now, 76.dp)
-                RoundIcon(Icons.Filled.SkipNext, 76.dp, "Bài tiếp theo") { c.seekToNextMediaItem() }
+                RoundIcon(Icons.Filled.SkipPrevious, 76.dp, "Bài trước") { sh.prev() }
+                PlayPause(sh, 76.dp)
+                RoundIcon(Icons.Filled.SkipNext, 76.dp, "Bài tiếp theo") { sh.next() }
             }
         }
-        val progress = if (now.dur > 0) (now.pos.toFloat() / now.dur).coerceIn(0f, 1f) else 0f
+        val progress = if (sh.dur > 0) (sh.pos.toFloat() / sh.dur).coerceIn(0f, 1f) else 0f
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Panel2))
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp).background(AccentBrush))
     }
 }
 
 @Composable
-private fun PlayPause(c: MediaController, now: NowState, size: Dp) {
+private fun PlayPause(sh: Shown, size: Dp) {
     RoundIcon(
-        if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+        if (sh.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
         size,
-        if (now.playing) "Tạm dừng" else "Phát",
+        if (sh.playing) "Tạm dừng" else "Phát",
         filled = true,
-    ) {
-        if (c.isPlaying) c.pause() else c.play()
-    }
+    ) { sh.toggle() }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -180,14 +233,18 @@ private fun PlayPause(c: MediaController, now: NowState, size: Dp) {
 fun NowPlayingScreen(act: MainActivity) {
     val c = act.controller.value
     val now = LocalNow.current
-    if (c == null) {
+    val sh = rememberShown(act)
+    if (sh == null && c == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("Đang kết nối trình phát…", color = Dim, fontSize = 22.sp)
         }
         return
     }
-    var dragging by remember(now.mediaId) { mutableStateOf(false) }
-    var dragVal by remember(now.mediaId) { mutableFloatStateOf(0f) }
+    val ext = sh?.extLabel
+    val dur = sh?.dur ?: 0L
+    val pos = sh?.pos ?: 0L
+    var dragging by remember(sh?.key) { mutableStateOf(false) }
+    var dragVal by remember(sh?.key) { mutableFloatStateOf(0f) }
     val shape = RoundedCornerShape(24.dp)
     BoxWithConstraints(
         Modifier.fillMaxSize().clip(shape).background(Panel).border(1.dp, Line, shape).padding(20.dp),
@@ -199,8 +256,8 @@ fun NowPlayingScreen(act: MainActivity) {
         val panelHeight = maxHeight
         Column(Modifier.fillMaxSize().verticalScroll(scroll).heightIn(min = panelHeight)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("ĐANG PHÁT", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.5.sp, modifier = Modifier.weight(1f))
+                Text(if (ext != null) "ĐANG PHÁT · ${ext.uppercase()}" else "ĐANG PHÁT", color = Accent, fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp, modifier = Modifier.weight(1f))
                 RoundIcon(Icons.Filled.KeyboardArrowDown, 52.dp, "Thu nhỏ trình phát") { act.tab.value = act.lastTab }
             }
             Spacer(Modifier.height(10.dp))
@@ -211,35 +268,36 @@ fun NowPlayingScreen(act: MainActivity) {
             ) {
                 if (wide) {
                     val cover = minOf(panelWidth * 0.37f, (panelHeight - 62.dp).coerceAtLeast(96.dp), 410.dp)
-                    Art(now.artKey, cover, corner = 17.dp)
+                    Cover(sh?.artKey ?: now.artKey, sh?.art, cover, corner = 17.dp)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(now.title.ifBlank { "Chưa có bài" }, color = Color.White,
+                        Text(sh?.title?.ifBlank { null } ?: "Chưa có bài", color = Color.White,
                             fontSize = if (panelWidth >= 900.dp) 40.sp else 34.sp, fontWeight = FontWeight.Bold,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 45.sp)
-                        if (now.subtitle.isNotBlank()) {
-                            Text(now.subtitle, color = Dim, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val sub = sh?.subtitle.orEmpty()
+                        if (sub.isNotBlank()) {
+                            Text(sub, color = Dim, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    val fraction = if (now.dur > 0) (now.pos.toFloat() / now.dur).coerceIn(0f, 1f) else 0f
+                    val fraction = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
                     Column {
                         Slider(
                             value = if (dragging) dragVal else fraction,
                             onValueChange = { dragging = true; dragVal = it },
                             onValueChangeFinished = {
-                                if (now.dur > 0) c.seekTo((dragVal * now.dur).toLong())
+                                if (dur > 0) sh?.seek?.invoke((dragVal * dur).toLong())
                                 dragging = false
                             },
-                            enabled = now.dur > 0,
+                            enabled = sh?.canSeek == true,
                             modifier = Modifier.semantics { contentDescription = "Vị trí phát" },
                             colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = AccentA,
                                 inactiveTrackColor = Panel2),
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(fmt(if (dragging) (dragVal * now.dur).toLong() else now.pos),
+                            Text(fmt(if (dragging) (dragVal * dur).toLong() else pos),
                                 color = Dim, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
-                            Text(fmt(now.dur), color = Dim, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
+                            Text(if (dur > 0) fmt(dur) else "", color = Dim, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
                         }
                     }
                     val repeatLabel = when (now.repeat) {
@@ -252,26 +310,35 @@ fun NowPlayingScreen(act: MainActivity) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RoundIcon(Icons.Filled.Shuffle, 56.dp, if (now.shuffle) "Đang trộn bài" else "Trộn bài",
-                            active = now.shuffle) { c.shuffleModeEnabled = !c.shuffleModeEnabled }
-                        RoundIcon(Icons.Filled.SkipPrevious, controlsSize, "Bài trước") { c.seekToPreviousMediaItem() }
-                        PlayPause(c, now, controlsSize + 10.dp)
-                        RoundIcon(Icons.Filled.SkipNext, controlsSize, "Bài tiếp theo") { c.seekToNextMediaItem() }
-                        RoundIcon(if (now.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                            56.dp, repeatLabel, active = now.repeat != Player.REPEAT_MODE_OFF) {
-                            c.repeatMode = when (c.repeatMode) {
-                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
-                                else -> Player.REPEAT_MODE_ALL
+                        // Shuffle / repeat belong to our own queue; the outside app keeps its own.
+                        if (ext == null && c != null)
+                            RoundIcon(Icons.Filled.Shuffle, 56.dp, if (now.shuffle) "Đang trộn bài" else "Trộn bài",
+                                active = now.shuffle) { c.shuffleModeEnabled = !c.shuffleModeEnabled }
+                        RoundIcon(Icons.Filled.SkipPrevious, controlsSize, "Bài trước") { sh?.prev?.invoke() }
+                        if (sh != null) PlayPause(sh, controlsSize + 10.dp)
+                        RoundIcon(Icons.Filled.SkipNext, controlsSize, "Bài tiếp theo") { sh?.next?.invoke() }
+                        if (ext == null && c != null)
+                            RoundIcon(if (now.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                                56.dp, repeatLabel, active = now.repeat != Player.REPEAT_MODE_OFF) {
+                                c.repeatMode = when (c.repeatMode) {
+                                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                    Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
+                                    else -> Player.REPEAT_MODE_ALL
+                                }
                             }
-                        }
                     }
-                    val ext by com.dudumusic.app.ext.ExternalMusic.last.collectAsState()
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(if (ext.isNotEmpty()) "Gửi sang app khác: $ext" else "${now.count} bài trong hàng đợi",
-                            color = Dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f))
-                        Btn("Thêm file", primary = false, icon = Icons.Filled.Add) { act.pickAudioFile() }
+                        if (ext != null) {
+                            Text("Phát trong app $ext (tài khoản của mày), điều khiển ngay tại đây.",
+                                color = Dim, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f))
+                            Btn("Mở $ext", primary = false, icon = Icons.Filled.OpenInNew) { ExtNow.openApp(act) }
+                        } else {
+                            Text("${now.count} bài trong hàng đợi",
+                                color = Dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f))
+                            Btn("Thêm file", primary = false, icon = Icons.Filled.Add) { act.pickAudioFile() }
+                        }
                     }
                 }
             }

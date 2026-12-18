@@ -1,6 +1,23 @@
 package com.dudumusic.app.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.dudumusic.app.ext.ExtNow
+import com.dudumusic.app.ext.YtSearch
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,16 +73,57 @@ fun YtTab(act: MainActivity) {
     var q by remember { mutableStateOf("") }
     val last by ExternalMusic.last.collectAsState()
     val app = chosen ?: apps.firstOrNull()
+    val scope = rememberCoroutineScope()
+    var access by remember { mutableStateOf(ExtNow.hasAccess(act)) }
+    var overlay by remember { mutableStateOf(ExtNow.canReturn(act)) }
+    LifecycleResumeEffect(Unit) {
+        access = ExtNow.hasAccess(act); overlay = ExtNow.canReturn(act)
+        if (access) ExtNow.start(act)
+        onPauseOrDispose { }
+    }
+    var hits by remember { mutableStateOf<List<YtSearch.Hit>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf("") }
+    // In-app search only for YouTube Music / YouTube (Zing has no public API: hand-off only).
+    val canSearch = app != null && !app.label.startsWith("Zing") && YtSearch.hasKey(act)
+    fun find() {
+        val text = q.trim(); if (text.isEmpty() || busy) return
+        busy = true; err = ""
+        scope.launch {
+            runCatching { YtSearch.search(act, text) }
+                .onSuccess { hits = it; if (it.isEmpty()) err = "Không thấy bài nào." }
+                .onFailure { err = it.message ?: "Lỗi tìm YouTube" }
+            busy = false
+        }
+    }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        AccountCard(act, apps, app)
+        if (hits == null) AccountCard(act, apps, app)
         if (app == null) return@Column
+        if (!access) AccessBanner(act)
+        else if (!overlay && Prefs.autoReturn(act)) AccessBanner(act, overlayOnly = true)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Field(q, { q = it }, "Bài, ca sĩ hoặc kiểu nhạc trên ${app.label}", Modifier.weight(1f), leading = Icons.Filled.Search)
-            Btn("Phát", icon = Icons.Filled.PlayArrow) { if (q.isNotBlank()) ExternalMusic.play(act, app, q.trim()) }
+            if (canSearch) Btn(if (busy) "Đang tìm…" else "Tìm", icon = Icons.Filled.Search) { find() }
+            Btn("Phát", primary = !canSearch, icon = Icons.Filled.PlayArrow) { if (q.isNotBlank()) ExternalMusic.play(act, app, q.trim()) }
             Btn("Nói", primary = false, icon = Icons.Filled.Mic) { Prefs.setPlaySource(act, "ext"); act.startVoice() }
         }
-        if (last.isNotEmpty()) Text(last, color = Accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        if (err.isNotEmpty()) Text(err, color = Red, fontSize = 17.sp)
+        else if (last.isNotEmpty()) Text(last, color = Accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+        val h = hits
+        if (h != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Kết quả YouTube · bấm là phát trong ${if (apps.any { it.pkg == ExternalMusic.YT_MUSIC }) "YouTube Music" else "YouTube"}",
+                    color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Btn("Đóng", primary = false, icon = Icons.Filled.Close) { hits = null; err = "" }
+            }
+            LazyVerticalGrid(GridCells.Adaptive(340.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+                items(h, key = { it.id }) { hit -> HitRow(hit) { ExternalMusic.playVideo(act, hit.id, hit.title) } }
+            }
+            return@Column
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Bấm nhanh", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             apps.forEach { a ->
@@ -76,6 +134,38 @@ fun YtTab(act: MainActivity) {
         LazyVerticalGrid(GridCells.Adaptive(192.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
             items(presets) { p -> Tile(p, app.label, icon = Icons.Filled.SmartDisplay) { ExternalMusic.play(act, app, p) } }
+        }
+    }
+}
+
+/** Step to switch on "Notification access" so DUDU can show / control what YT Music or Zing plays. */
+@Composable
+internal fun AccessBanner(act: MainActivity, overlayOnly: Boolean = false) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel2).padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.NotificationsActive, null, tint = Accent, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(if (overlayOnly) "Cấp quyền \"Hiển thị trên app khác\" để gửi bài xong DUDU tự quay lại màn hình."
+            else "Bật \"Truy cập thông báo\" cho DUDU Music để hiện bài, bấm dừng/chuyển bài ngay tại đây và tự quay về DUDU.",
+            color = Color.White, fontSize = 16.sp, maxLines = 2, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Btn("Bật quyền") { if (overlayOnly) act.openOverlaySettings() else ExtNow.openAccessSettings(act) }
+    }
+}
+
+@Composable
+private fun HitRow(hit: YtSearch.Hit, onClick: () -> Unit) {
+    val bmp by produceState<android.graphics.Bitmap?>(null, hit.thumb) { value = YtSearch.thumb(hit.thumb) }
+    Row(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick = onClick)
+        .padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Panel2)) {
+            bmp?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(hit.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+            Text(hit.channel, color = Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

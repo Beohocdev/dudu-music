@@ -62,6 +62,14 @@ object Prefs {
     fun extApp(c: Context) = sp(c).getString("extApp", "")!!
     fun setExtApp(c: Context, v: String) = sp(c).edit().putString("extApp", v).apply()
 
+    /** After sending a song to YouTube Music / Zing, come back to DUDU's screen once it plays. */
+    fun autoReturn(c: Context) = sp(c).getBoolean("autoReturn", true)
+    fun setAutoReturn(c: Context, v: Boolean) = sp(c).edit().putBoolean("autoReturn", v).apply()
+
+    /** YouTube Data API v3 key, typed by the owner in Settings (optional: enables in-app YouTube search). */
+    fun ytKey(c: Context) = sp(c).getString("ytKey", "")!!
+    fun setYtKey(c: Context, v: String) = sp(c).edit().putString("ytKey", v.trim()).apply()
+
     fun lastUpdateCheck(c: Context) = sp(c).getLong("updCheck", 0L)
     fun setLastUpdateCheck(c: Context, v: Long) = sp(c).edit().putLong("updCheck", v).apply()
 
