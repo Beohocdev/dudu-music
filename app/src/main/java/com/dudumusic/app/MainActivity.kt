@@ -108,6 +108,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        com.dudumusic.app.ext.LandscapeHold.off()   // back on our own (landscape) screen
+    }
+
     override fun onStop() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null

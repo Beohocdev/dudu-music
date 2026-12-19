@@ -49,12 +49,14 @@ object ExternalMusic {
 
     fun play(ctx: Context, app: App, query: String): Boolean {
         pauseOurs?.invoke()
+        LandscapeHold.on(ctx)
         val search = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .setPackage(app.pkg)
             .putExtra(SearchManager.QUERY, query)
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val ok = runCatching { ctx.startActivity(search) }.isSuccess || openSearch(ctx, app, query)
+        if (!ok) LandscapeHold.off()
         last.value = if (ok) "▶ ${app.label} · $query" else ""
         EventLog.add("NGUON NGOAI", "${app.label} <- '$query': ${if (ok) "da gui" else "THAT BAI"}")
         // YT Music / YouTube start playing by themselves (~6 s). Zing only opens its search results, so wait
@@ -76,9 +78,11 @@ object ExternalMusic {
             has(YOUTUBE) -> Triple(YOUTUBE, "https://www.youtube.com/watch?v=$id", "YouTube")
             else -> return false
         }
+        LandscapeHold.on(ctx)
         val ok = runCatching {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.isSuccess
+        if (!ok) LandscapeHold.off()
         last.value = if (ok) "▶ $label · $title" else ""
         EventLog.add("NGUON NGOAI", "$label <- video $id: ${if (ok) "da gui" else "THAT BAI"}")
         if (ok) ExtNow.armReturn(ctx)
@@ -96,7 +100,8 @@ object ExternalMusic {
 
     fun open(ctx: Context, app: App) {
         ctx.packageManager.getLaunchIntentForPackage(app.pkg)?.let {
-            runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            LandscapeHold.on(ctx)
+            runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { LandscapeHold.off() }
         }
     }
 

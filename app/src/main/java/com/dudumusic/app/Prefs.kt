@@ -66,6 +66,10 @@ object Prefs {
     fun autoReturn(c: Context) = sp(c).getBoolean("autoReturn", true)
     fun setAutoReturn(c: Context, v: Boolean) = sp(c).edit().putBoolean("autoReturn", v).apply()
 
+    /** Keep the car screen landscape while an outside music app is open (Zing asks for portrait). */
+    fun extLandscape(c: Context) = sp(c).getBoolean("extLandscape", true)
+    fun setExtLandscape(c: Context, v: Boolean) = sp(c).edit().putBoolean("extLandscape", v).apply()
+
     /** YouTube Data API v3 key, typed by the owner in Settings (optional: enables in-app YouTube search). */
     fun ytKey(c: Context) = sp(c).getString("ytKey", "")!!
     fun setYtKey(c: Context, v: String) = sp(c).edit().putString("ytKey", v.trim()).apply()

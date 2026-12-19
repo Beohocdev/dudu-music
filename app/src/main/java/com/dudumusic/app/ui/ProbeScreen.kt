@@ -406,6 +406,7 @@ private fun ExtSettingsTab(act: MainActivity) {
         onPauseOrDispose { }
     }
     var autoBack by remember { mutableStateOf(Prefs.autoReturn(act)) }
+    var landscape by remember { mutableStateOf(Prefs.extLandscape(act)) }
     var key by remember { mutableStateOf(Prefs.ytKey(act)) }
     var saved by remember { mutableStateOf("") }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -424,7 +425,10 @@ private fun ExtSettingsTab(act: MainActivity) {
                 ToggleRow("Gửi bài xong tự quay về DUDU (khi app kia bắt đầu phát)", autoBack) {
                     autoBack = it; Prefs.setAutoReturn(act, it)
                 }
-                Text(if (overlay) "✓ Đã có quyền \"Hiển thị trên app khác\"" else "Cần quyền \"Hiển thị trên app khác\", không thì Android chặn quay về",
+                ToggleRow("Giữ màn nằm ngang khi DUDU mở Zing / YouTube", landscape) {
+                    landscape = it; Prefs.setExtLandscape(act, it)
+                }
+                Text(if (overlay) "✓ Đã có quyền \"Hiển thị trên app khác\"" else "Cần quyền \"Hiển thị trên app khác\", không thì không quay về và không giữ ngang được",
                     color = if (overlay) Accent else Red, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 if (!overlay) SecondButton("Cấp quyền \"Hiển thị trên app khác\"", Modifier.fillMaxWidth()) { act.openOverlaySettings() }
                 Text("Cần cả bước 1. YT Music chờ tối đa 6 giây; Zing chỉ mở trang tìm nên chờ 45 giây để mày chọn bài. " +

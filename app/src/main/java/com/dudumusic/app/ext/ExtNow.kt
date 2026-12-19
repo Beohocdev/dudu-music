@@ -182,7 +182,8 @@ object ExtNow {
     fun openApp(ctx: Context) {
         val pkg = _track.value?.pkg ?: return
         ctx.packageManager.getLaunchIntentForPackage(pkg)?.let {
-            runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            LandscapeHold.on(ctx)
+            runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { LandscapeHold.off() }
         }
     }
 
