@@ -112,3 +112,7 @@ app/src/main/java/com/dudumusic/app/
 ```
 
 Không có key/bí mật nào trong repo. Key Gemini, api_id/api_hash Telegram sẽ nhập trong app (từ M1).
+
+## Giấy phép
+
+Mã nguồn phát hành theo giấy phép [MIT](LICENSE). Các thư viện đi kèm (TDLib, AndroidX, Media3, ZXing...) giữ giấy phép riêng của chúng.
